@@ -21,3 +21,13 @@ Or with standard `nixos-rebuild`:
 ```bash
 sudo nixos-rebuild switch --flake ~/nixos-config#nixos
 ```
+
+## Fresh Install / Restore
+
+From a NixOS Live ISO (after partitioning and mounting the target disks to `/mnt`):
+
+```bash
+sudo nixos-install --flake github:tswh0/nixos-config#nixos
+```
+
+*(If restoring onto new drives, generate a fresh `hardware-configuration.nix` or update the partition UUIDs first.)*
