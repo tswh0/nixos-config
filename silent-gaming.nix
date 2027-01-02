@@ -1,4 +1,4 @@
-{ pkgs, ... }:
+{ config, pkgs, ... }:
 
 let
   gpuCard = "/sys/class/drm/card0/device";
@@ -25,14 +25,17 @@ in
   # (ASRock B650I Lightning WiFi + Ryzen 5 8600G + Intel Arc B580 LE)
   # ============================================================================
 
-  # 1. Load ASRock B650I Nuvoton Super-I/O sensor & PWM fan control driver
-  boot.kernelModules = [ "nct6775" ];
+  # 1. Load writable Nuvoton NCT6686D/NCT6687D driver for ASRock B650I fan control (CoolerControl)
+  boot.extraModulePackages = [ config.boot.kernelPackages.nct6687d ];
+  boot.kernelModules = [ "nct6687" ];
+  boot.blacklistedKernelModules = [ "nct6683" ];
+  boot.extraModprobeConfig = ''
+    options nct6687 force=1
+  '';
 
   # 2. Enable deep PCIe ASPM (L1/L1.2) to cut Arc B580, B650 chipset & NVMe idle heat
   boot.kernelParams = [
     "pcie_aspm.policy=powersupersave"
-    # Uncomment ONLY if `sensors` does not show an nct679* chip after reboot:
-    # "acpi_enforce_resources=lax"
   ];
 
   # 3. Safety net: if Realtek RTL8125 2.5GbE ever drops link under powersupersave,
