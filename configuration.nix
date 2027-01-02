@@ -281,6 +281,7 @@
           enable-intellihide = false;                # Always auto-hide top bar
           mouse-sensitive = true;                    # Reveal when mouse hits top edge
           mouse-sensitive-fullscreen-window = false; # Don't pop down during fullscreen games
+          hot-corner = true;                         # Keep top-left hot corner active when hidden
           show-in-overview = true;
         };
       };
