@@ -405,7 +405,10 @@
 
   programs.gamescope = {
     enable = true;
-    capSysNice = true; # Real-time priority for smoother frame pacing
+    # Must stay false on NixOS when launching gamescope/scb from Steam: the setcap
+    # wrapper in /run/wrappers/bin fails inside Steam's bubblewrap sandbox
+    # ("failed to inherit capabilities: Operation not permitted").
+    capSysNice = false;
   };
 
   programs.nix-ld.enable = true; # Helps third-party launchers & mod tools run
