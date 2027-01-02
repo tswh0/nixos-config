@@ -8,12 +8,14 @@ let
   # GameMode hooks run as user `tom` (in `gamemode` group); arc-b580-quiet grants
   # group-write on power_profile at boot so these transitions actually succeed.
   gamemodeStart = pkgs.writeShellScript "gamemode-silent-start" ''
+    ${pkgs.power-profiles-daemon}/bin/powerprofilesctl set performance || true
     for p in ${gpuCard}/tile0/gt*/freq0/power_profile; do
       [ -w "$p" ] && echo base > "$p" || true
     done
   '';
 
   gamemodeEnd = pkgs.writeShellScript "gamemode-silent-end" ''
+    ${pkgs.power-profiles-daemon}/bin/powerprofilesctl set balanced || true
     for p in ${gpuCard}/tile0/gt*/freq0/power_profile; do
       [ -w "$p" ] && echo power_saving > "$p" || true
     done
@@ -159,23 +161,55 @@ in
   # 7. CPU EPP power profiles (integrates with GNOME Quick Settings & GameMode)
   services.power-profiles-daemon.enable = true;
 
-  # 8. GameMode: stay quiet on desktop, unlock performance + GPU `base` profile in games
-  #    Launch Steam games with: gamemoderun mangohud %command%
+  # 8. GameMode: stay quiet on desktop, unlock CPU performance + GPU `base` profile in games
   programs.gamemode = {
     enable = true;
     settings = {
       general = {
         renice = 10;
-        desiredgov = "powersave";    # Keep amd-pstate-epp active
+        desiredgov = "powersave"; # Keep amd-pstate-epp active (EPP switched via powerprofilesctl)
         defaultgov = "powersave";
-        desiredprof = "performance"; # Switch PPD/EPP to performance while gaming
-        defaultprof = "balanced";    # Return to balanced on desktop
       };
       custom = {
         start = "${gamemodeStart}";
         end = "${gamemodeEnd}";
       };
     };
+  };
+
+  # Automatically engage GameMode for any Steam game (without keeping idle Steam in GameMode)
+  systemd.user.services.steam-gamemode-watcher = {
+    description = "Automatically activate GameMode while any Steam game is running";
+    wantedBy = [ "default.target" ];
+    unitConfig.ConditionUser = "tom";
+    serviceConfig = {
+      Type = "simple";
+      Restart = "on-failure";
+      RestartSec = 5;
+    };
+    script = ''
+      gm_pid=""
+      cleanup() {
+        if [ -n "$gm_pid" ]; then
+          kill "$gm_pid" 2>/dev/null || true
+          wait "$gm_pid" 2>/dev/null || true
+          gm_pid=""
+        fi
+      }
+      trap cleanup EXIT INT TERM
+
+      while true; do
+        if ${pkgs.procps}/bin/pgrep -f "reaper SteamLaunch AppId=" >/dev/null 2>&1; then
+          if [ -z "$gm_pid" ] || ! kill -0 "$gm_pid" 2>/dev/null; then
+            ${pkgs.gamemode}/bin/gamemoded -r >/dev/null 2>&1 &
+            gm_pid=$!
+          fi
+        elif [ -n "$gm_pid" ]; then
+          cleanup
+        fi
+        ${pkgs.coreutils}/bin/sleep 3
+      done
+    '';
   };
 
   # 9. Thermal, power, and undervolt stability-testing tools
