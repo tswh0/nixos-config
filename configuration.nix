@@ -573,6 +573,8 @@
     gh
     sops
     age
+    fastfetch
+    mc
 
     # GNOME extensions
     gnomeExtensions.appindicator
