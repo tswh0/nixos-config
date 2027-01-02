@@ -251,11 +251,46 @@
           primary-color = "#322842";
           secondary-color = "#B82B4F";
         };
+        "org/gnome/desktop/peripherals/mouse" = {
+          accel-profile = "flat"; # 1:1 raw cursor feel for gaming
+        };
+        "org/gnome/desktop/session" = {
+          idle-delay = lib.gvariant.mkUint32 0; # Disable screen blanking
+        };
+        "org/gnome/settings-daemon/plugins/power" = {
+          sleep-inactive-ac-type = "nothing"; # Never auto-suspend on AC
+        };
+        "org/gnome/settings-daemon/plugins/color" = {
+          night-light-enabled = true;
+        };
+        "org/gnome/desktop/notifications" = {
+          show-in-lock-screen = false; # Hide notification previews while locked
+        };
+        "org/gnome/desktop/wm/preferences" = {
+          button-layout = "appmenu:minimize,maximize,close";
+        };
+        "org/gnome/desktop/wm/keybindings" = {
+          # Alt+Tab switches individual windows; Super+Tab keeps grouped app switching
+          switch-applications = [ "<Super>Tab" ];
+          switch-applications-backward = [ "<Shift><Super>Tab" ];
+          switch-windows = [ "<Alt>Tab" ];
+          switch-windows-backward = [ "<Shift><Alt>Tab" ];
+        };
+        "org/gtk/Settings/FileChooser" = {
+          sort-directories-first = true;
+        };
+        "org/gtk/gtk4/Settings/FileChooser" = {
+          sort-directories-first = true;
+        };
         "org/gnome/shell" = {
           disable-user-extensions = false;
           enabled-extensions = [
+            "appindicatorsupport@rgcjonas.gmail.com"
+            "blur-my-shell@aunetx"
             "clipboard-indicator@tudmotu.com"
+            "dash-to-dock@micxgx.gmail.com"
             "hidetopbar@mathieu.bidon.ca"
+            "tilingshell@ferrarodomenico.com"
           ];
           favorite-apps = [
             "org.gnome.Nautilus.desktop"
@@ -283,6 +318,14 @@
           mouse-sensitive-fullscreen-window = false; # Don't pop down during fullscreen games
           hot-corner = true;                         # Keep top-left hot corner active when hidden
           show-in-overview = true;
+        };
+        "org/gnome/shell/extensions/dash-to-dock" = {
+          dock-position = "BOTTOM";
+          dock-fixed = false;
+          autohide = true;
+          intellihide = false;            # Always auto-hide bottom dock
+          autohide-in-fullscreen = false; # Stay hidden during fullscreen games
+          show-mounts = false;            # Keep mounted drives in Files instead of dock
         };
       };
     }
@@ -532,8 +575,12 @@
     age
 
     # GNOME extensions
+    gnomeExtensions.appindicator
+    gnomeExtensions.blur-my-shell
     gnomeExtensions.clipboard-indicator
+    gnomeExtensions.dash-to-dock
     gnomeExtensions.hide-top-bar
+    gnomeExtensions.tiling-shell
 
     # Browsers & apps
     discord
