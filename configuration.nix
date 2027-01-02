@@ -75,7 +75,15 @@
         enable = true;
         device = "nodev";
         efiSupport = true;
-        useOSProber = true; # Auto-detects Windows
+        useOSProber = false; # Static Windows entry below avoids os-prober scan & log spam
+        extraEntries = ''
+          menuentry "Windows Boot Manager" --class windows --class os {
+            insmod part_gpt
+            insmod fat
+            search --no-floppy --fs-uuid --set=root E9F2-088D
+            chainloader /EFI/Microsoft/Boot/bootmgfw.efi
+          }
+        '';
         default = "saved";  # Remember last booted OS (NixOS or Windows)
         configurationLimit = 10;
         # Crisp ~2.25x larger GRUB menu on 4K display without resolution flicker
