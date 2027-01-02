@@ -288,6 +288,24 @@
   # ============================================================================
   # Applications & System Packages
   # ============================================================================
+  # Helium browser policies & preconfigured extensions (writes /etc/chromium/policies,
+  # does not install Chromium itself)
+  programs.chromium = {
+    enable = true;
+    extraOpts.ExtensionSettings =
+      let
+        cws = {
+          installation_mode = "normal_installed";
+          update_url = "https://clients2.google.com/service/update2/crx";
+        };
+      in
+      {
+        "nngceckbapebfimnlniiiahkandclblb" = cws; # Bitwarden Password Manager
+        "beakmhbijpdhipnjhnclmhgjlddhidpe" = cws; # linkding extension
+        "mnjggcdmjocbbbhaepdhchncahnbgone" = cws; # SponsorBlock for YouTube
+      };
+  };
+
   environment.systemPackages = with pkgs; [
     # Gaming & launchers
     mangohud
