@@ -240,11 +240,6 @@
   programs.dconf.profiles.user.databases = [
     {
       settings = {
-        "org/gnome/mutter/wayland" = {
-          # Prevent Mutter from rounding 133% fractional scaling up to 2x for XWayland
-          # (which exposes 5760x3240 to Steam/Proton games and shrinks the in-game overlay)
-          xwayland-scaling-factor = 1.0;
-        };
         "org/gnome/desktop/interface" = {
           color-scheme = "default";
           accent-color = "purple";
@@ -390,7 +385,15 @@
   # ============================================================================
   programs.steam = {
     enable = true;
-    gamescopeSession.enable = true;
+    gamescopeSession = {
+      enable = true;
+      args = [
+        "-w" "2560" "-h" "1440"
+        "-W" "3840" "-H" "2160"
+        "-r" "60"
+        "-F" "fsr"
+      ];
+    };
     extest.enable = true;       # Fixes Steam Input under Wayland
     protontricks.enable = true; # Proton prefix helper
     remotePlay.openFirewall = true;
@@ -523,6 +526,15 @@
       elif ! ${pkgs.gnugrep}/bin/grep -qF "file:///mnt/HomeCloud" "$bookmarks"; then
         printf '%s\n' "$entry" >> "$bookmarks"
       fi
+
+      # 4. Sync ScopeBuddy global 1440p -> 4K FSR Gamescope defaults (`scb -- %command%`)
+      scb_cfg="${pkgs.writeText "scb.conf" ''
+        # Global ScopeBuddy defaults: render at 1440p max, upscale to 4K 60Hz with FSR
+        # Per-game overrides can be placed in ~/.config/scopebuddy/AppID/<appid>.conf
+        SCB_GAMESCOPE_ARGS="-w 2560 -h 1440 -W 3840 -H 2160 -r 60 -F fsr -f"
+      ''}"
+      ${pkgs.coreutils}/bin/install -d -m 0755 "$HOME/.config/scopebuddy/AppID"
+      ${pkgs.coreutils}/bin/ln -sfn "$scb_cfg" "$HOME/.config/scopebuddy/scb.conf"
     '';
   };
 
@@ -554,6 +566,7 @@
     # Gaming & launchers
     mangohud
     protonup-qt
+    scopebuddy
     heroic
     lutris
 
