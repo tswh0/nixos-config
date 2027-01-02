@@ -3,6 +3,7 @@
 {
   imports = [
     ./hardware-configuration.nix
+    ./silent-gaming.nix
   ];
 
   # ============================================================================
@@ -396,16 +397,6 @@
   programs.gamescope = {
     enable = true;
     capSysNice = true; # Real-time priority for smoother frame pacing
-  };
-
-  programs.gamemode = {
-    enable = true;
-    settings = {
-      general = {
-        renice = 10;
-        desiredgov = "performance";
-      };
-    };
   };
 
   programs.nix-ld.enable = true; # Helps third-party launchers & mod tools run
