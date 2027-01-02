@@ -329,16 +329,17 @@
     };
   };
 
-  # Seed Jellyfin MPV Shim login if missing (writable file so the app can update DateLastAccessed)
+  # Seed Jellyfin MPV Shim login if missing or empty (writable file so the app can update DateLastAccessed)
   system.activationScripts.jellyfinMpvShimUsers = {
     deps = [ "setupSecrets" "users" ];
     text = ''
       dir="/home/tom/.config/jellyfin-mpv-shim"
       target="$dir/users.json"
       src="${config.sops.secrets."jellyfin_users_json".path}"
-      if [ -f "$src" ] && [ ! -f "$target" ]; then
+      if [ -f "$src" ] && { [ ! -f "$target" ] || ${pkgs.gnugrep}/bin/grep -q '"credentials": \[\]' "$target"; }; then
         ${pkgs.coreutils}/bin/install -d -m 0755 -o tom -g users "$dir"
         ${pkgs.coreutils}/bin/install -m 0600 -o tom -g users "$src" "$target"
+        ${pkgs.coreutils}/bin/rm -f "$target.bak"
       fi
     '';
   };
