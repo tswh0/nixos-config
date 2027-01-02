@@ -24,7 +24,9 @@ sudo nixos-rebuild switch --flake ~/nixos-config#nixos
 
 ## Secrets (`sops-nix`)
 
-Secrets live encrypted in `secrets/secrets.yaml` using `age`. To edit or add secrets:
+Sensitive values (such as `cliamp` Navidrome credentials) are managed with [`sops-nix`](https://github.com/Mic92/sops-nix) and stored encrypted in `secrets/secrets.yaml` using an `age` key defined in `.sops.yaml`. The private key stays strictly local at `~/.config/sops/age/keys.txt` (`chmod 600`, backed up in a password manager) and is never committed to git. On every rebuild and boot, `sops-nix` decrypts the secrets at activation time and renders private config files (like `~/.config/cliamp/config.toml`) via `sops.templates` without ever writing plaintext credentials to git or the world-readable `/nix/store`.
+
+To edit or add secrets:
 
 ```bash
 cd ~/nixos-config && sops secrets/secrets.yaml
