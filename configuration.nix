@@ -31,24 +31,44 @@
     };
   };
 
-  programs.git.enable = true;
+  programs.git = {
+    enable = true;
+    config = {
+      user = {
+        name = "tom";
+        email = "120112635+tswh0@users.noreply.github.com";
+      };
+      init.defaultBranch = "main";
+      credential."https://github.com".helper = [
+        ""
+        "!/run/current-system/sw/bin/gh auth git-credential"
+      ];
+      credential."https://gist.github.com".helper = [
+        ""
+        "!/run/current-system/sw/bin/gh auth git-credential"
+      ];
+    };
+  };
 
   # ============================================================================
   # Bootloader, Kernel, Scheduler & Memory
   # ============================================================================
   boot.loader = {
+    timeout = 5;
     efi.canTouchEfiVariables = true;
     grub = {
       enable = true;
       device = "nodev";
       efiSupport = true;
       useOSProber = true; # Auto-detects Windows
+      default = "saved";  # Remember last booted OS (NixOS or Windows)
       configurationLimit = 10;
     };
   };
 
-  # CachyOS Zen 4 kernel (Ryzen 8600G) + sched-ext gaming scheduler
+  # CachyOS Zen 4 kernel (Ryzen 8600G) + ntsync for Proton + sched-ext scheduler
   boot.kernelPackages = pkgs.cachyosKernels.linuxPackages-cachyos-latest-zen4;
+  boot.kernelModules = [ "ntsync" ];
 
   services.scx-loader = {
     enable = true;
@@ -57,6 +77,12 @@
 
   # Compressed in-RAM swap (prevents OOM during shader compilation / gaming)
   zramSwap.enable = true;
+
+  # Zram-friendly VM tuning (avoid disk read-ahead overhead on RAM-backed swap)
+  boot.kernel.sysctl = {
+    "vm.page-cluster" = 0;
+    "vm.watermark_boost_factor" = 0;
+  };
 
   # ============================================================================
   # Filesystems & Game Drives
@@ -108,10 +134,25 @@
   };
 
   # ============================================================================
-  # Desktop Environment, Audio & Printing
+  # Desktop Environment, Fonts, Audio & Services
   # ============================================================================
   services.displayManager.gdm.enable = true;
   services.desktopManager.gnome.enable = true;
+
+  environment.gnome.excludePackages = with pkgs; [
+    epiphany
+    gnome-tour
+    gnome-music
+    gnome-contacts
+    gnome-maps
+    gnome-weather
+  ];
+
+  fonts.packages = with pkgs; [
+    liberation_ttf         # Metric-compatible Windows core fonts for Proton/Steam
+    noto-fonts
+    noto-fonts-color-emoji
+  ];
 
   services.pulseaudio.enable = false;
   security.rtkit.enable = true;
@@ -123,9 +164,10 @@
   };
 
   services.printing.enable = true;
+  services.fwupd.enable = true; # Firmware updates for NVMe, UEFI & peripherals
 
   # ============================================================================
-  # Graphics (Intel Arc B580)
+  # Graphics & Hardware (Intel Arc B580 + Controllers)
   # ============================================================================
   hardware.enableRedistributableFirmware = true;
   hardware.graphics = {
@@ -139,18 +181,41 @@
   };
   environment.sessionVariables.LIBVA_DRIVER_NAME = "iHD";
 
+  # Controller permissions (Steam Input + broad udev rules) & /dev/ntsync access
+  hardware.steam-hardware.enable = true;
+  services.udev.packages = [ pkgs.game-devices-udev-rules ];
+  services.udev.extraRules = ''
+    KERNEL=="ntsync", MODE="0660", TAG+="uaccess"
+  '';
+
   # ============================================================================
   # Gaming Stack
   # ============================================================================
   programs.steam = {
     enable = true;
     gamescopeSession.enable = true;
+    remotePlay.openFirewall = true;
+    localNetworkGameTransfers.openFirewall = true;
     extraCompatPackages = [
       inputs.proton-cachyos.packages.${pkgs.stdenv.hostPlatform.system}.default
     ];
   };
 
-  programs.gamemode.enable = true;
+  programs.gamescope = {
+    enable = true;
+    capSysNice = true; # Real-time priority for smoother frame pacing
+  };
+
+  programs.gamemode = {
+    enable = true;
+    settings = {
+      general = {
+        renice = 10;
+        desiredgov = "performance";
+      };
+    };
+  };
+
   programs.nix-ld.enable = true; # Helps third-party launchers & mod tools run
 
   # ============================================================================
@@ -159,23 +224,28 @@
   users.users."tom" = {
     isNormalUser = true;
     description = "Tom";
-    extraGroups = [ "networkmanager" "wheel" ];
+    extraGroups = [ "networkmanager" "wheel" "gamemode" ];
     packages = with pkgs; [ ];
   };
 
   # ============================================================================
   # Applications & System Packages
   # ============================================================================
-  programs.firefox.enable = true;
-
   environment.systemPackages = with pkgs; [
-    # Gaming & diagnostics
+    # Gaming & launchers
     mangohud
     protonup-qt
     heroic
     lutris
+
+    # GPU, hardware & system diagnostics
     vulkan-tools
     libva-utils
+    nvtopPackages.intel
+    intel-gpu-tools
+    btop
+    pciutils
+    usbutils
 
     # CLI / GitHub
     gh
