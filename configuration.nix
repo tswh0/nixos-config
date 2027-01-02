@@ -79,6 +79,9 @@
         useOSProber = true; # Auto-detects Windows
         default = "saved";  # Remember last booted OS (NixOS or Windows)
         configurationLimit = 10;
+        # Crisp ~2.25x larger GRUB menu on 4K display without resolution flicker
+        font = "${pkgs.liberation_ttf}/share/fonts/truetype/LiberationMono-Regular.ttf";
+        fontSize = 36;
       };
     };
 
@@ -305,6 +308,9 @@
     gh
 
     # Browsers & apps
+    discord
+    cliamp
+    jellyfin-mpv-shim
     inputs.helium.packages.${pkgs.stdenv.hostPlatform.system}.default
     inputs.antigravity.packages.${pkgs.stdenv.hostPlatform.system}.antigravity
     inputs.antigravity.packages.${pkgs.stdenv.hostPlatform.system}.antigravity-cli
