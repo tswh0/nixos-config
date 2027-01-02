@@ -145,6 +145,33 @@
     options = [ "defaults" "noatime" "nofail" "x-systemd.device-timeout=5s" "x-gvfs-show" ];
   };
 
+  # WebDAV mount (HomeCloud) via davfs2 with on-demand systemd automount
+  services.davfs2 = {
+    enable = true;
+    settings.globalSection = {
+      use_locks = false;    # Server does not advertise WebDAV LOCK
+      gui_optimize = true;  # Faster directory browsing in GNOME Files
+      ask_auth = false;     # Never hang waiting for stdin on automount
+    };
+  };
+
+  fileSystems."/mnt/HomeCloud" = {
+    device = "https://dav.ewlf.de";
+    fsType = "davfs";
+    options = [
+      "_netdev"
+      "nofail"
+      "x-systemd.automount"
+      "x-systemd.idle-timeout=300"
+      "x-systemd.mount-timeout=15s"
+      "uid=tom"
+      "gid=users"
+      "file_mode=0644"
+      "dir_mode=0755"
+      "x-gvfs-show"
+    ];
+  };
+
   # ============================================================================
   # Networking, Locale & Time
   # ============================================================================
@@ -282,7 +309,7 @@
   users.users."tom" = {
     isNormalUser = true;
     description = "Tom";
-    extraGroups = [ "networkmanager" "wheel" "gamemode" ];
+    extraGroups = [ "networkmanager" "wheel" "gamemode" "davfs2" ];
   };
 
   # ============================================================================
@@ -297,6 +324,8 @@
       "cliamp/navidrome_url" = { };
       "cliamp/navidrome_user" = { };
       "cliamp/navidrome_password" = { };
+      "webdav/homecloud_user" = { };
+      "webdav/homecloud_password" = { };
       "jellyfin_users_json" = {
         sopsFile = ./secrets/jellyfin-users.json;
         format = "binary";
@@ -306,27 +335,68 @@
       };
     };
 
-    templates."cliamp-config.toml" = {
-      path = "/home/tom/.config/cliamp/config.toml";
-      owner = "tom";
-      group = "users";
-      mode = "0600";
-      content = ''
-        theme = ""
-        visualizer = "ClassicLED"
-        shuffle = true
-        provider = navidrome
+    templates = {
+      "cliamp-config.toml" = {
+        path = "/home/tom/.config/cliamp/config.toml";
+        owner = "tom";
+        group = "users";
+        mode = "0600";
+        content = ''
+          theme = ""
+          visualizer = "ClassicLED"
+          shuffle = true
+          provider = navidrome
 
-        [navidrome]
-        url = "${config.sops.placeholder."cliamp/navidrome_url"}"
-        user = "${config.sops.placeholder."cliamp/navidrome_user"}"
-        password = "${config.sops.placeholder."cliamp/navidrome_password"}"
+          [navidrome]
+          url = "${config.sops.placeholder."cliamp/navidrome_url"}"
+          user = "${config.sops.placeholder."cliamp/navidrome_user"}"
+          password = "${config.sops.placeholder."cliamp/navidrome_password"}"
 
-        [soundcloud]
-        enabled = true
-        user = "sozialconstruct"
-      '';
+          [soundcloud]
+          enabled = true
+          user = "sozialconstruct"
+        '';
+      };
+
+      # Quoted fields protect special characters (like '#') in davfs2 secrets
+      "davfs2-secrets" = {
+        owner = "root";
+        group = "root";
+        mode = "0600";
+        content = ''
+          /mnt/HomeCloud "${config.sops.placeholder."webdav/homecloud_user"}" "${config.sops.placeholder."webdav/homecloud_password"}"
+        '';
+      };
     };
+  };
+
+  # Install /etc/davfs2/secrets as a real 0600 root file (mount.davfs rejects symlinks)
+  system.activationScripts.davfs2Secrets = {
+    deps = [ "setupSecrets" "etc" ];
+    text = ''
+      src="${config.sops.templates."davfs2-secrets".path}"
+      if [ -f "$src" ]; then
+        ${pkgs.coreutils}/bin/install -d -m 0755 -o root -g root /etc/davfs2
+        ${pkgs.coreutils}/bin/install -m 0600 -o root -g root "$src" /etc/davfs2/secrets
+      fi
+    '';
+  };
+
+  # Pin /mnt/HomeCloud in GNOME Files (Nautilus) sidebar while keeping existing bookmarks
+  system.activationScripts.gnomeHomeCloudBookmark = {
+    deps = [ "users" ];
+    text = ''
+      dir="/home/tom/.config/gtk-3.0"
+      bookmarks="$dir/bookmarks"
+      entry="file:///mnt/HomeCloud HomeCloud"
+      ${pkgs.coreutils}/bin/install -d -m 0700 -o tom -g users "$dir"
+      if [ ! -f "$bookmarks" ]; then
+        printf '%s\n' "$entry" > "$bookmarks"
+        ${pkgs.coreutils}/bin/chown tom:users "$bookmarks"
+      elif ! ${pkgs.gnugrep}/bin/grep -qF "file:///mnt/HomeCloud" "$bookmarks"; then
+        printf '%s\n' "$entry" >> "$bookmarks"
+      fi
+    '';
   };
 
   # Seed Jellyfin MPV Shim login if missing or empty (writable file so the app can update DateLastAccessed)
