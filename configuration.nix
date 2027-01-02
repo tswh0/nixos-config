@@ -297,6 +297,13 @@
       "cliamp/navidrome_url" = { };
       "cliamp/navidrome_user" = { };
       "cliamp/navidrome_password" = { };
+      "jellyfin_users_json" = {
+        sopsFile = ./secrets/jellyfin-users.json;
+        format = "binary";
+        owner = "tom";
+        group = "users";
+        mode = "0600";
+      };
     };
 
     templates."cliamp-config.toml" = {
@@ -320,6 +327,20 @@
         user = "sozialconstruct"
       '';
     };
+  };
+
+  # Seed Jellyfin MPV Shim login if missing (writable file so the app can update DateLastAccessed)
+  system.activationScripts.jellyfinMpvShimUsers = {
+    deps = [ "setupSecrets" "users" ];
+    text = ''
+      dir="/home/tom/.config/jellyfin-mpv-shim"
+      target="$dir/users.json"
+      src="${config.sops.secrets."jellyfin_users_json".path}"
+      if [ -f "$src" ] && [ ! -f "$target" ]; then
+        ${pkgs.coreutils}/bin/install -d -m 0755 -o tom -g users "$dir"
+        ${pkgs.coreutils}/bin/install -m 0600 -o tom -g users "$src" "$target"
+      fi
+    '';
   };
 
   # Ensure ~/.config/cliamp exists on fresh installs before sops-nix links config.toml

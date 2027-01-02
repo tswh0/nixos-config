@@ -24,7 +24,7 @@ sudo nixos-rebuild switch --flake ~/nixos-config#nixos
 
 ## Secrets (`sops-nix`)
 
-Sensitive values (such as `cliamp` Navidrome credentials) are managed with [`sops-nix`](https://github.com/Mic92/sops-nix) and stored encrypted in `secrets/secrets.yaml` using an `age` key defined in `.sops.yaml`. The private key stays strictly local at `~/.config/sops/age/keys.txt` (`chmod 600`, backed up in a password manager) and is never committed to git. On every rebuild and boot, `sops-nix` decrypts the secrets at activation time and renders private config files (like `~/.config/cliamp/config.toml`) via `sops.templates` without ever writing plaintext credentials to git or the world-readable `/nix/store`.
+Sensitive values (such as `cliamp` Navidrome credentials and the `jellyfin-mpv-shim` login session) are managed with [`sops-nix`](https://github.com/Mic92/sops-nix) and stored encrypted under `secrets/` (`secrets/secrets.yaml`, `secrets/jellyfin-users.json`) using an `age` key defined in `.sops.yaml`. The private key stays strictly local at `~/.config/sops/age/keys.txt` (`chmod 600`, backed up in a password manager) and is never committed to git. On every rebuild and boot, `sops-nix` decrypts the secrets at activation time and renders or seeds private config files (like `~/.config/cliamp/config.toml` and `~/.config/jellyfin-mpv-shim/users.json`) without ever writing plaintext credentials to git or the world-readable `/nix/store`.
 
 To edit or add secrets:
 
