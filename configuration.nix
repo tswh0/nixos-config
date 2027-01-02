@@ -140,13 +140,16 @@
   services.desktopManager.gnome.enable = true;
 
   environment.gnome.excludePackages = with pkgs; [
-    epiphany
+    epiphany        # Web
+    yelp            # Help
+    gnome-user-docs # Help pages
     gnome-tour
     gnome-music
     gnome-contacts
     gnome-maps
     gnome-weather
   ];
+  programs.seahorse.enable = false; # Passwords and Keys GUI (keeps gnome-keyring)
 
   fonts.packages = with pkgs; [
     liberation_ttf         # Metric-compatible Windows core fonts for Proton/Steam
