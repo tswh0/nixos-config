@@ -19,6 +19,12 @@
 
     # Google Antigravity (Desktop App / Hub, IDE, and CLI)
     antigravity.url = "github:Hy4ri/antigravity-flake";
+
+    # Secrets management (age-encrypted secrets in git, decrypted at activation)
+    sops-nix = {
+      url = "github:Mic92/sops-nix";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
   };
 
   outputs = { self, nixpkgs, ... }@inputs: {
@@ -26,6 +32,7 @@
       system = "x86_64-linux";
       specialArgs = { inherit inputs; };
       modules = [
+        inputs.sops-nix.nixosModules.sops
         ./configuration.nix
       ];
     };

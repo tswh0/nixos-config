@@ -1,4 +1,4 @@
-{ lib, pkgs, inputs, ... }:
+{ config, lib, pkgs, inputs, ... }:
 
 {
   imports = [
@@ -288,6 +288,45 @@
   # ============================================================================
   # Applications & System Packages
   # ============================================================================
+  # Secrets management (age-encrypted secrets in ./secrets/secrets.yaml)
+  sops = {
+    defaultSopsFile = ./secrets/secrets.yaml;
+    age.keyFile = "/home/tom/.config/sops/age/keys.txt";
+
+    secrets = {
+      "cliamp/navidrome_url" = { };
+      "cliamp/navidrome_user" = { };
+      "cliamp/navidrome_password" = { };
+    };
+
+    templates."cliamp-config.toml" = {
+      path = "/home/tom/.config/cliamp/config.toml";
+      owner = "tom";
+      group = "users";
+      mode = "0600";
+      content = ''
+        theme = ""
+        visualizer = "ClassicLED"
+        shuffle = true
+        provider = navidrome
+
+        [navidrome]
+        url = "${config.sops.placeholder."cliamp/navidrome_url"}"
+        user = "${config.sops.placeholder."cliamp/navidrome_user"}"
+        password = "${config.sops.placeholder."cliamp/navidrome_password"}"
+
+        [soundcloud]
+        enabled = true
+        user = "sozialconstruct"
+      '';
+    };
+  };
+
+  # Ensure ~/.config/cliamp exists on fresh installs before sops-nix links config.toml
+  systemd.tmpfiles.rules = [
+    "d /home/tom/.config/cliamp 0755 tom users -"
+  ];
+
   # Helium browser policies & preconfigured extensions (writes /etc/chromium/policies,
   # does not install Chromium itself)
   programs.chromium = {
@@ -324,8 +363,10 @@
     pciutils
     usbutils
 
-    # CLI / GitHub
+    # CLI / GitHub / Secrets
     gh
+    sops
+    age
 
     # Browsers & apps
     discord
