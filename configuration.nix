@@ -240,6 +240,11 @@
   programs.dconf.profiles.user.databases = [
     {
       settings = {
+        "org/gnome/mutter/wayland" = {
+          # Prevent Mutter from rounding 133% fractional scaling up to 2x for XWayland
+          # (which exposes 5760x3240 to Steam/Proton games and shrinks the in-game overlay)
+          xwayland-scaling-factor = 1.0;
+        };
         "org/gnome/desktop/interface" = {
           color-scheme = "default";
           accent-color = "purple";
@@ -367,6 +372,7 @@
   environment.sessionVariables = {
     LIBVA_DRIVER_NAME = "iHD";
     MESA_SHADER_CACHE_MAX_SIZE = "20G"; # Larger shader cache to cut Arc recompile stutter
+    NIXOS_OZONE_WL = "1";               # Keep Electron/Chromium apps native Wayland at crisp 4K
   };
 
   # Controller permissions (Steam Input + broad udev rules) & /dev/ntsync uaccess
