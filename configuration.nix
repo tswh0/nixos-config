@@ -294,15 +294,17 @@
     enable = true;
     extraOpts.ExtensionSettings =
       let
-        cws = {
+        heliumExt = {
           installation_mode = "normal_installed";
-          update_url = "https://clients2.google.com/service/update2/crx";
+          # Helium strips prodversion for privacy, so direct clients2.google.com returns
+          # noupdate; Helium's own proxy handles extension updates cleanly and privately.
+          update_url = "https://services.helium.imput.net/ext/";
         };
       in
       {
-        "nngceckbapebfimnlniiiahkandclblb" = cws; # Bitwarden Password Manager
-        "beakmhbijpdhipnjhnclmhgjlddhidpe" = cws; # linkding extension
-        "mnjggcdmjocbbbhaepdhchncahnbgone" = cws; # SponsorBlock for YouTube
+        "nngceckbapebfimnlniiiahkandclblb" = heliumExt; # Bitwarden Password Manager
+        "beakmhbijpdhipnjhnclmhgjlddhidpe" = heliumExt; # linkding extension
+        "mnjggcdmjocbbbhaepdhchncahnbgone" = heliumExt; # SponsorBlock for YouTube
       };
   };
 
