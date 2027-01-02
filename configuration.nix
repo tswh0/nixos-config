@@ -28,7 +28,6 @@
 
     settings = {
       experimental-features = [ "nix-command" "flakes" ];
-      trusted-users = [ "root" "@wheel" ];
       extra-substituters = [ "https://cache.lantian.pub/lantian" ];
       extra-trusted-public-keys = [
         "lantian:WVGO7vsRMSEN+h7Lp7kv6SAmrkEXgUGbbXm7jMDjBuQ="
@@ -166,8 +165,8 @@
       "x-systemd.mount-timeout=15s"
       "uid=tom"
       "gid=users"
-      "file_mode=0644"
-      "dir_mode=0755"
+      "file_mode=0600"
+      "dir_mode=0700"
       "x-gvfs-show"
     ];
   };
@@ -178,6 +177,7 @@
   networking = {
     hostName = "nixos";
     networkmanager.enable = true;
+    firewall.enable = true;
   };
 
   time = {
@@ -242,6 +242,8 @@
         "org/gnome/shell/extensions/clipboard-indicator" = {
           enable-keybindings = true;
           toggle-menu = [ "<Super>v" ];
+          cache-only-favorites = true; # Keep history in RAM only (avoid saving passwords to disk)
+          clear-on-boot = true;
         };
       };
     }
@@ -284,12 +286,15 @@
     MESA_SHADER_CACHE_MAX_SIZE = "20G"; # Larger shader cache to cut Arc recompile stutter
   };
 
-  # Controller permissions (Steam Input + broad udev rules) & /dev/ntsync access
+  # Controller permissions (Steam Input + broad udev rules) & /dev/ntsync uaccess
   hardware.steam-hardware.enable = true;
-  services.udev.packages = [ pkgs.game-devices-udev-rules ];
-  services.udev.extraRules = ''
-    KERNEL=="ntsync", MODE="0666"
-  '';
+  services.udev.packages = [
+    pkgs.game-devices-udev-rules
+    # Numbered < 73 so systemd's 73-seat-late.rules grants TAG+="uaccess" to the active desktop user
+    (pkgs.writeTextDir "lib/udev/rules.d/70-ntsync.rules" ''
+      KERNEL=="ntsync", MODE="0660", TAG+="uaccess"
+    '')
+  ];
 
   # ============================================================================
   # Gaming Stack
@@ -335,10 +340,10 @@
   # ============================================================================
   # Applications & System Packages
   # ============================================================================
-  # Secrets management (age-encrypted secrets in ./secrets/secrets.yaml)
+  # Secrets management (age-encrypted secrets in ./secrets/; private key is root-only)
   sops = {
     defaultSopsFile = ./secrets/secrets.yaml;
-    age.keyFile = "/home/tom/.config/sops/age/keys.txt";
+    age.keyFile = "/var/lib/sops-nix/key.txt";
 
     secrets = {
       "cliamp/navidrome_url" = { };
@@ -356,8 +361,8 @@
     };
 
     templates = {
+      # Rendered in /run/secrets/rendered (never written as root into /home/tom)
       "cliamp-config.toml" = {
-        path = "/home/tom/.config/cliamp/config.toml";
         owner = "tom";
         group = "users";
         mode = "0600";
@@ -402,42 +407,49 @@
     '';
   };
 
-  # Pin /mnt/HomeCloud in GNOME Files (Nautilus) sidebar while keeping existing bookmarks
-  system.activationScripts.gnomeHomeCloudBookmark = {
-    deps = [ "users" ];
-    text = ''
-      dir="/home/tom/.config/gtk-3.0"
-      bookmarks="$dir/bookmarks"
+  # Sync user-level configs strictly as `tom` (no root scripts writing into /home/tom)
+  systemd.user.services.user-config-sync = {
+    description = "Sync cliamp, Jellyfin MPV Shim, and GNOME bookmark configs as user";
+    wantedBy = [ "default.target" ];
+    unitConfig.ConditionUser = "tom";
+    serviceConfig = {
+      Type = "oneshot";
+      RemainAfterExit = true;
+    };
+    script = ''
+      # 1. Link cliamp config to sops-rendered file in /run/secrets/rendered
+      cliamp_src="${config.sops.templates."cliamp-config.toml".path}"
+      if [ -r "$cliamp_src" ]; then
+        ${pkgs.coreutils}/bin/mkdir -p "$HOME/.config/cliamp"
+        ${pkgs.coreutils}/bin/ln -sfn "$cliamp_src" "$HOME/.config/cliamp/config.toml"
+      fi
+
+      # 2. Seed Jellyfin MPV Shim login if missing or empty
+      jf_dir="$HOME/.config/jellyfin-mpv-shim"
+      jf_target="$jf_dir/users.json"
+      jf_src="${config.sops.secrets."jellyfin_users_json".path}"
+      if [ -r "$jf_src" ] && { [ ! -f "$jf_target" ] || ${pkgs.gnugrep}/bin/grep -q '"credentials": \[\]' "$jf_target"; }; then
+        ${pkgs.coreutils}/bin/install -d -m 0755 "$jf_dir"
+        ${pkgs.coreutils}/bin/install -m 0600 "$jf_src" "$jf_target"
+        ${pkgs.coreutils}/bin/rm -f "$jf_target.bak"
+      fi
+
+      # 3. Pin /mnt/HomeCloud in GNOME Files sidebar while preserving existing bookmarks
+      gtk_dir="$HOME/.config/gtk-3.0"
+      bookmarks="$gtk_dir/bookmarks"
       entry="file:///mnt/HomeCloud HomeCloud"
-      ${pkgs.coreutils}/bin/install -d -m 0700 -o tom -g users "$dir"
+      ${pkgs.coreutils}/bin/install -d -m 0700 "$gtk_dir"
       if [ ! -f "$bookmarks" ]; then
         printf '%s\n' "$entry" > "$bookmarks"
-        ${pkgs.coreutils}/bin/chown tom:users "$bookmarks"
       elif ! ${pkgs.gnugrep}/bin/grep -qF "file:///mnt/HomeCloud" "$bookmarks"; then
         printf '%s\n' "$entry" >> "$bookmarks"
       fi
     '';
   };
 
-  # Seed Jellyfin MPV Shim login if missing or empty (writable file so the app can update DateLastAccessed)
-  system.activationScripts.jellyfinMpvShimUsers = {
-    deps = [ "setupSecrets" "users" ];
-    text = ''
-      dir="/home/tom/.config/jellyfin-mpv-shim"
-      target="$dir/users.json"
-      src="${config.sops.secrets."jellyfin_users_json".path}"
-      if [ -f "$src" ] && { [ ! -f "$target" ] || ${pkgs.gnugrep}/bin/grep -q '"credentials": \[\]' "$target"; }; then
-        ${pkgs.coreutils}/bin/install -d -m 0755 -o tom -g users "$dir"
-        ${pkgs.coreutils}/bin/install -m 0600 -o tom -g users "$src" "$target"
-        ${pkgs.coreutils}/bin/rm -f "$target.bak"
-      fi
-    '';
+  environment.shellAliases = {
+    sops-edit = "sudo SOPS_AGE_KEY_FILE=/var/lib/sops-nix/key.txt sops /home/tom/nixos-config/secrets/secrets.yaml";
   };
-
-  # Ensure ~/.config/cliamp exists on fresh installs before sops-nix links config.toml
-  systemd.tmpfiles.rules = [
-    "d /home/tom/.config/cliamp 0755 tom users -"
-  ];
 
   # Helium browser policies & preconfigured extensions (writes /etc/chromium/policies,
   # does not install Chromium itself)
