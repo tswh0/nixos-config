@@ -1,4 +1,4 @@
-{ config, pkgs, inputs, ... }:
+{ lib, pkgs, inputs, ... }:
 
 {
   imports = [
@@ -11,14 +11,29 @@
   nixpkgs.config.allowUnfree = true;
   nixpkgs.overlays = [ inputs.nix-cachyos-kernel.overlays.pinned ];
 
-  nix.settings = {
-    experimental-features = [ "nix-command" "flakes" ];
-    auto-optimise-store = true;
-    trusted-users = [ "root" "@wheel" ];
-    extra-substituters = [ "https://cache.lantian.pub/lantian" ];
-    extra-trusted-public-keys = [
-      "lantian:WVGO7vsRMSEN+h7Lp7kv6SAmrkEXgUGbbXm7jMDjBuQ="
-    ];
+  nix = {
+    # Keep background rebuilds & cleanup from stuttering running games
+    daemonCPUSchedPolicy = "idle";
+    daemonIOSchedClass = "idle";
+
+    # Scheduled store deduplication instead of slowing down every build
+    optimise = {
+      automatic = true;
+      dates = [ "weekly" ];
+    };
+
+    # Pin `nix shell nixpkgs#...` and NIX_PATH to this flake's nixpkgs
+    registry.nixpkgs.flake = inputs.nixpkgs;
+    nixPath = [ "nixpkgs=${inputs.nixpkgs}" ];
+
+    settings = {
+      experimental-features = [ "nix-command" "flakes" ];
+      trusted-users = [ "root" "@wheel" ];
+      extra-substituters = [ "https://cache.lantian.pub/lantian" ];
+      extra-trusted-public-keys = [
+        "lantian:WVGO7vsRMSEN+h7Lp7kv6SAmrkEXgUGbbXm7jMDjBuQ="
+      ];
+    };
   };
 
   programs.nh = {
@@ -53,22 +68,53 @@
   # ============================================================================
   # Bootloader, Kernel, Scheduler & Memory
   # ============================================================================
-  boot.loader = {
-    timeout = 5;
-    efi.canTouchEfiVariables = true;
-    grub = {
-      enable = true;
-      device = "nodev";
-      efiSupport = true;
-      useOSProber = true; # Auto-detects Windows
-      default = "saved";  # Remember last booted OS (NixOS or Windows)
-      configurationLimit = 10;
+  boot = {
+    loader = {
+      timeout = 5;
+      efi.canTouchEfiVariables = true;
+      grub = {
+        enable = true;
+        device = "nodev";
+        efiSupport = true;
+        useOSProber = true; # Auto-detects Windows
+        default = "saved";  # Remember last booted OS (NixOS or Windows)
+        configurationLimit = 10;
+      };
     };
+
+    # Faster, flicker-free boot with early Intel Arc KMS & graphical Plymouth splash
+    initrd.kernelModules = [ "xe" ];
+    plymouth.enable = true;
+    consoleLogLevel = 3;
+    kernelParams = [ "quiet" "splash" "rd.systemd.show_status=auto" "udev.log_priority=3" ];
+
+    # CachyOS Zen 4 kernel (Ryzen 8600G) + ntsync for Proton
+    kernelPackages = pkgs.cachyosKernels.linuxPackages-cachyos-latest-zen4;
+    kernelModules = [ "ntsync" ];
+
+    # Zram & gaming/network VM tuning
+    kernel.sysctl = {
+      "vm.page-cluster" = 0;
+      "vm.watermark_boost_factor" = 0;
+      "vm.swappiness" = 150;
+      "vm.vfs_cache_pressure" = 50;
+      "net.core.default_qdisc" = "fq";
+      "net.ipv4.tcp_congestion_control" = "bbr";
+    };
+
+    tmp.cleanOnBoot = true;
   };
 
-  # CachyOS Zen 4 kernel (Ryzen 8600G) + ntsync for Proton + sched-ext scheduler
-  boot.kernelPackages = pkgs.cachyosKernels.linuxPackages-cachyos-latest-zen4;
-  boot.kernelModules = [ "ntsync" ];
+  # Fallback GRUB entry with stock NixOS LTS kernel in case CachyOS kernel regresses
+  specialisation.stock-kernel.configuration = {
+    system.nixos.tags = [ "stock-kernel" ];
+    boot.kernelPackages = lib.mkForce pkgs.linuxPackages;
+    # Linux 6.18 LTS folds Promontory 21 into xhci_pci (no separate xhci_pci_prom21 module)
+    boot.initrd.availableKernelModules = lib.mkForce [
+      "nvme" "ahci" "xhci_pci" "usb_storage" "usbhid" "sd_mod"
+    ];
+    services.scx-loader.enable = lib.mkForce false;
+  };
 
   services.scx-loader = {
     enable = true;
@@ -78,25 +124,22 @@
   # Compressed in-RAM swap (prevents OOM during shader compilation / gaming)
   zramSwap.enable = true;
 
-  # Zram-friendly VM tuning (avoid disk read-ahead overhead on RAM-backed swap)
-  boot.kernel.sysctl = {
-    "vm.page-cluster" = 0;
-    "vm.watermark_boost_factor" = 0;
-  };
+  # ============================================================================
+  # Filesystems, Storage & Game Drives
+  # ============================================================================
+  services.fstrim.enable = true;
+  services.smartd.enable = true; # Monitor NVMe & SSD health
 
-  # ============================================================================
-  # Filesystems & Game Drives
-  # ============================================================================
   fileSystems."/mnt/Spiele-Schnell" = {
     device = "/dev/disk/by-uuid/3be3caaf-9c1a-4f7a-8176-3cdf6beb2708";
     fsType = "ext4";
-    options = [ "defaults" "noatime" "nofail" "x-gvfs-show" ];
+    options = [ "defaults" "noatime" "nofail" "x-systemd.device-timeout=5s" "x-gvfs-show" ];
   };
 
   fileSystems."/mnt/Spiele-Slow" = {
     device = "/dev/disk/by-uuid/1e88da32-55e1-483a-9f17-10cde54ff51a";
     fsType = "ext4";
-    options = [ "defaults" "noatime" "nofail" "x-gvfs-show" ];
+    options = [ "defaults" "noatime" "nofail" "x-systemd.device-timeout=5s" "x-gvfs-show" ];
   };
 
   # ============================================================================
@@ -128,9 +171,12 @@
   };
 
   console.keyMap = "de";
-  services.xserver.xkb = {
-    layout = "de";
-    variant = "";
+  services.xserver = {
+    xkb = {
+      layout = "de";
+      variant = "";
+    };
+    excludePackages = [ pkgs.xterm ];
   };
 
   # ============================================================================
@@ -182,13 +228,17 @@
       intel-compute-runtime # OpenCL / Level Zero
     ];
   };
-  environment.sessionVariables.LIBVA_DRIVER_NAME = "iHD";
+
+  environment.sessionVariables = {
+    LIBVA_DRIVER_NAME = "iHD";
+    MESA_SHADER_CACHE_MAX_SIZE = "20G"; # Larger shader cache to cut Arc recompile stutter
+  };
 
   # Controller permissions (Steam Input + broad udev rules) & /dev/ntsync access
   hardware.steam-hardware.enable = true;
   services.udev.packages = [ pkgs.game-devices-udev-rules ];
   services.udev.extraRules = ''
-    KERNEL=="ntsync", MODE="0660", TAG+="uaccess"
+    KERNEL=="ntsync", MODE="0666"
   '';
 
   # ============================================================================
@@ -197,6 +247,8 @@
   programs.steam = {
     enable = true;
     gamescopeSession.enable = true;
+    extest.enable = true;       # Fixes Steam Input under Wayland
+    protontricks.enable = true; # Proton prefix helper
     remotePlay.openFirewall = true;
     localNetworkGameTransfers.openFirewall = true;
     extraCompatPackages = [
@@ -228,7 +280,6 @@
     isNormalUser = true;
     description = "Tom";
     extraGroups = [ "networkmanager" "wheel" "gamemode" ];
-    packages = with pkgs; [ ];
   };
 
   # ============================================================================
