@@ -235,13 +235,37 @@
   ];
   programs.seahorse.enable = false; # Passwords and Keys GUI (keeps gnome-keyring)
 
-  # Declarative GNOME extensions & keybindings (Super+V opens clipboard manager)
+  # Declarative GNOME appearance, extensions & keybindings
   programs.dconf.profiles.user.databases = [
     {
       settings = {
+        "org/gnome/desktop/interface" = {
+          color-scheme = "default";
+          accent-color = "purple";
+        };
+        "org/gnome/desktop/background" = {
+          color-shading-type = "solid";
+          picture-options = "zoom";
+          picture-uri = "file:///run/current-system/sw/share/backgrounds/gnome/blobs-l.svg";
+          picture-uri-dark = "file:///run/current-system/sw/share/backgrounds/gnome/blobs-d.svg";
+          primary-color = "#322842";
+          secondary-color = "#B82B4F";
+        };
         "org/gnome/shell" = {
           disable-user-extensions = false;
-          enabled-extensions = [ "clipboard-indicator@tudmotu.com" ];
+          enabled-extensions = [
+            "clipboard-indicator@tudmotu.com"
+            "hidetopbar@mathieu.bidon.ca"
+          ];
+          favorite-apps = [
+            "org.gnome.Nautilus.desktop"
+            "org.gnome.Console.desktop"
+            "helium.desktop"
+            "com.github.iwalton3.jellyfin-mpv-shim.desktop"
+            "steam.desktop"
+            "discord.desktop"
+            "antigravity-app.desktop"
+          ];
         };
         "org/gnome/shell/keybindings" = {
           # Remove <Super>v from Notification Center (keeps <Super>m)
@@ -252,6 +276,12 @@
           toggle-menu = [ "<Super>v" ];
           cache-only-favorites = true; # Keep history in RAM only (avoid saving passwords to disk)
           clear-on-boot = true;
+        };
+        "org/gnome/shell/extensions/hidetopbar" = {
+          enable-intellihide = false;                # Always auto-hide top bar
+          mouse-sensitive = true;                    # Reveal when mouse hits top edge
+          mouse-sensitive-fullscreen-window = false; # Don't pop down during fullscreen games
+          show-in-overview = true;
         };
       };
     }
@@ -502,6 +532,7 @@
 
     # GNOME extensions
     gnomeExtensions.clipboard-indicator
+    gnomeExtensions.hide-top-bar
 
     # Browsers & apps
     discord
