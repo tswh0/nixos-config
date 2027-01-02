@@ -227,6 +227,26 @@
   ];
   programs.seahorse.enable = false; # Passwords and Keys GUI (keeps gnome-keyring)
 
+  # Declarative GNOME extensions & keybindings (Super+V opens clipboard manager)
+  programs.dconf.profiles.user.databases = [
+    {
+      settings = {
+        "org/gnome/shell" = {
+          disable-user-extensions = false;
+          enabled-extensions = [ "clipboard-indicator@tudmotu.com" ];
+        };
+        "org/gnome/shell/keybindings" = {
+          # Remove <Super>v from Notification Center (keeps <Super>m)
+          toggle-message-tray = [ "<Super>m" ];
+        };
+        "org/gnome/shell/extensions/clipboard-indicator" = {
+          enable-keybindings = true;
+          toggle-menu = [ "<Super>v" ];
+        };
+      };
+    }
+  ];
+
   fonts.packages = with pkgs; [
     liberation_ttf         # Metric-compatible Windows core fonts for Proton/Steam
     noto-fonts
@@ -459,6 +479,9 @@
     gh
     sops
     age
+
+    # GNOME extensions
+    gnomeExtensions.clipboard-indicator
 
     # Browsers & apps
     discord
