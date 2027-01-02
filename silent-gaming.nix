@@ -2,8 +2,9 @@
 
 let
   gpuCard = "/sys/class/drm/card0/device";
-  # 130 W sweet spot for Arc B580 in Mini-ITX (~2-5% FPS diff vs 190 W stock, big noise drop)
-  gpuPowerCapUw = "130000000";
+  # Full stock 190 W sustained TBP for Arc B580 (xe driver max);
+  # idle acoustics/power stay low via SLPC `power_saving` + PCIe ASPM.
+  gpuPowerCapUw = "190000000";
 
   # GameMode hooks run as user `tom` (in `gamemode` group); arc-b580-quiet grants
   # group-write on power_profile at boot so these transitions actually succeed.
@@ -119,11 +120,12 @@ in
   #   ACTION=="add", SUBSYSTEM=="pci", ATTR{vendor}=="0x10ec", ATTR{device}=="0x8125", ATTR{link/l1_2_aspm}="0", ATTR{link/l1_aspm}="0"
   # '';
 
-  # 4. Configure Arc B580 quiet defaults at boot & allow `gamemode` group to toggle SLPC profile
-  #    Note: If you later configure a power cap inside the LACT GUI, disable this service
-  #    so only one tool writes power1_cap.
+  # 4. Configure Arc B580 defaults at boot (full 190 W TBP + SLPC power_saving when idle)
+  #    and allow `gamemode` group to toggle SLPC profile in games.
+  #    Note: If you later configure a custom power cap inside LACT, disable power1_cap here
+  #    so only one tool writes it.
   systemd.services.arc-b580-quiet = {
-    description = "Configure Intel Arc B580 quiet power cap and SLPC power_saving profile";
+    description = "Configure Intel Arc B580 190 W stock power cap and SLPC power_saving profile";
     wantedBy = [ "multi-user.target" ];
     after = [ "systemd-udev-settle.service" ];
     serviceConfig = {
