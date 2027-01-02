@@ -18,6 +18,79 @@ let
       [ -w "$p" ] && echo power_saving > "$p" || true
     done
   '';
+
+  # Declarative CoolerControl quiet curves for ASRock B650I (nct6686)
+  # fan1 = CPU cooler fan (CPU_FAN1), fan2 = Case exhaust fan (CPU_FAN2/WP)
+  coolerControlConfig = pkgs.writeText "coolercontrol-config.toml" ''
+    [devices]
+
+    [legacy690]
+
+    [device-settings."7bfee7e15e0af819a1c74ac2f088d69197bdae5f361d2af4da2960c931be3cc7"]
+    fan1 = { profile_uid = "quiet-cpu" }
+    fan2 = { profile_uid = "quiet-case-mix" }
+
+    [[profiles]]
+    uid = "0"
+    name = "Unmanaged"
+    p_type = "Default"
+    function_uid = "0"
+
+    [[profiles]]
+    uid = "quiet-cpu"
+    name = "Quiet CPU"
+    p_type = "Graph"
+    function_uid = "quiet-smooth"
+    temp_source = { temp_name = "temp1", device_uid = "e37daf6bdd417cbe72738b205c716738d54019f05ea1de98fd19dbcfe143fe5f" }
+    speed_profile = [ [40.0, 25], [62.0, 25], [70.0, 42], [78.0, 62], [85.0, 85], [90.0, 100] ]
+
+    [[profiles]]
+    uid = "quiet-case-gpu"
+    name = "Quiet Case (GPU)"
+    p_type = "Graph"
+    function_uid = "quiet-smooth"
+    temp_source = { temp_name = "temp2", device_uid = "aef74cc286256264aa0ddf888c657fa34c68b50d6431366b6beee7a8c257242f" }
+    speed_profile = [ [40.0, 25], [52.0, 28], [62.0, 42], [72.0, 60], [82.0, 85], [90.0, 100] ]
+
+    [[profiles]]
+    uid = "quiet-case-cpu"
+    name = "Quiet Case (CPU)"
+    p_type = "Graph"
+    function_uid = "quiet-smooth"
+    temp_source = { temp_name = "temp1", device_uid = "e37daf6bdd417cbe72738b205c716738d54019f05ea1de98fd19dbcfe143fe5f" }
+    speed_profile = [ [40.0, 25], [65.0, 28], [75.0, 48], [85.0, 75], [90.0, 100] ]
+
+    [[profiles]]
+    uid = "quiet-case-mix"
+    name = "Quiet Case (Max CPU+GPU)"
+    p_type = "Mix"
+    function_uid = "0"
+    mix_function_type = "Max"
+    member_profile_uids = [ "quiet-case-gpu", "quiet-case-cpu" ]
+
+    [[functions]]
+    uid = "0"
+    name = "Default Function"
+    f_type = "Identity"
+
+    [[functions]]
+    uid = "quiet-smooth"
+    name = "Quiet Smooth"
+    f_type = "Standard"
+    duty_minimum = 2
+    duty_maximum = 10
+    response_delay = 3
+    deviance = 3.0
+    only_downward = false
+
+    [settings]
+    apply_on_boot = true
+    liquidctl_integration = false
+    hide_duplicate_devices = true
+    no_init = false
+    startup_delay = 2
+    compress_payload = true
+  '';
 in
 {
   # ============================================================================
@@ -72,8 +145,16 @@ in
   # 5. GPU monitoring & optional per-game control GUI (Intel `xe` support)
   services.lact.enable = true;
 
-  # 6. Dynamic CPU/case fan curves driven by composite GPU + CPU + B650 chipset temps
+  # 6. Dynamic CPU/case fan curves driven by composite GPU + CPU temps
   programs.coolercontrol.enable = true;
+
+  systemd.services.coolercontrold = {
+    restartTriggers = [ coolerControlConfig ];
+    preStart = ''
+      ${pkgs.coreutils}/bin/install -d -m 0755 -o root -g root /etc/coolercontrol
+      ${pkgs.coreutils}/bin/install -m 0644 -o root -g root ${coolerControlConfig} /etc/coolercontrol/config.toml
+    '';
+  };
 
   # 7. CPU EPP power profiles (integrates with GNOME Quick Settings & GameMode)
   services.power-profiles-daemon.enable = true;
